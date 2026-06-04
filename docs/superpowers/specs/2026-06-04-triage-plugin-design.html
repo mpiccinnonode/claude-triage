@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Triage Plugin — Design</title>
+    <style>
+      /* ─────────────────────────────────────────────────────────────
+   Reset + base
+   ───────────────────────────────────────────────────────────── */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family:
+          "Manrope",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+        color: #1a1f2e;
+        background: #f5f3ee;
+        line-height: 1.5;
+        font-size: 15px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Layout: sticky sidebar + scrollable content
+   ───────────────────────────────────────────────────────────── */
+      .page {
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        gap: 0;
+        min-height: 100vh;
+      }
+      .sidebar {
+        background: #fff;
+        border-right: 1px solid #e7e3da;
+        padding: 32px 22px;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow-y: auto;
+      }
+      .sidebar h1 {
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        margin: 0 0 4px;
+        color: #00559e;
+      }
+      .sidebar p.meta {
+        font-size: 11px;
+        color: #6f7480;
+        margin: 0 0 20px;
+        line-height: 1.45;
+      }
+      .sidebar nav ol {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        counter-reset: section;
+        border-left: 1px solid #e7e3da;
+      }
+      .sidebar nav ol li {
+        counter-increment: section;
+      }
+      .sidebar nav ol li a {
+        display: block;
+        padding: 8px 14px;
+        margin-left: -1px;
+        border-left: 2px solid transparent;
+        font-size: 13px;
+        color: #4a4f5a;
+        text-decoration: none;
+        transition:
+          color 100ms ease,
+          border-color 100ms ease,
+          background 100ms ease;
+      }
+      .sidebar nav ol li a:hover {
+        color: #00559e;
+        background: rgba(0, 85, 158, 0.04);
+      }
+      .sidebar nav ol li a:before {
+        content: counter(section) ". ";
+        color: #9aa0ab;
+        font-weight: 600;
+      }
+      .sidebar nav ol li a.active {
+        color: #00559e;
+        border-left-color: #00559e;
+        font-weight: 600;
+      }
+
+      .content {
+        padding: 48px 56px 96px;
+        max-width: 1080px;
+      }
+      .content > section {
+        scroll-margin-top: 24px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Typography
+   ───────────────────────────────────────────────────────────── */
+      h1.title {
+        font-size: 32px;
+        font-weight: 800;
+        line-height: 1.15;
+        margin: 0 0 8px;
+        letter-spacing: -0.01em;
+        color: #0a1729;
+      }
+      .frontmatter {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 18px;
+        padding: 18px 22px;
+        background: #fff;
+        border-radius: 12px;
+        border: 1px solid #e7e3da;
+        margin: 24px 0 40px;
+        font-size: 13px;
+      }
+      .frontmatter dt {
+        color: #6f7480;
+        font-weight: 600;
+      }
+      .frontmatter dd {
+        margin: 0;
+        color: #1a1f2e;
+      }
+      .frontmatter dd code {
+        font-size: 12px;
+      }
+      .frontmatter dd a {
+        color: #00559e;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(0, 85, 158, 0.3);
+      }
+
+      h2 {
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.2;
+        margin: 56px 0 16px;
+        color: #0a1729;
+        letter-spacing: -0.01em;
+      }
+      h2 .num {
+        display: inline-block;
+        width: 38px;
+        height: 38px;
+        border-radius: 9999px;
+        background: #00559e;
+        color: #fff;
+        text-align: center;
+        line-height: 38px;
+        font-size: 14px;
+        font-weight: 700;
+        margin-right: 12px;
+        vertical-align: middle;
+      }
+      h3 {
+        font-size: 17px;
+        font-weight: 700;
+        margin: 32px 0 12px;
+        color: #0a1729;
+      }
+      h4 {
+        font-size: 14px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin: 24px 0 8px;
+        color: #4a4f5a;
+      }
+      p {
+        margin: 8px 0 14px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Inline code + code blocks
+   ───────────────────────────────────────────────────────────── */
+      code {
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.88em;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: rgba(0, 85, 158, 0.07);
+        color: #00559e;
+        word-break: break-word;
+      }
+      pre {
+        background: #0f1a2c;
+        color: #d7dde8;
+        padding: 16px 18px;
+        border-radius: 10px;
+        overflow-x: auto;
+        font-size: 12.5px;
+        line-height: 1.5;
+        margin: 12px 0 20px;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+      }
+      pre code {
+        background: transparent;
+        color: inherit;
+        padding: 0;
+        font-size: inherit;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Tables
+   ───────────────────────────────────────────────────────────── */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0 24px;
+        font-size: 13px;
+        background: #fff;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #e7e3da;
+      }
+      th,
+      td {
+        padding: 10px 14px;
+        text-align: left;
+        border-bottom: 1px solid #f0ede5;
+        vertical-align: top;
+      }
+      th {
+        background: #fafaf7;
+        font-weight: 700;
+        color: #4a4f5a;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      td code {
+        font-size: 11.5px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Callouts
+   ───────────────────────────────────────────────────────────── */
+      .callout {
+        margin: 16px 0;
+        padding: 14px 18px;
+        border-radius: 10px;
+        border-left: 4px solid;
+        background: #fff;
+        font-size: 13.5px;
+        line-height: 1.55;
+      }
+      .callout strong {
+        font-weight: 700;
+      }
+      .callout.info {
+        border-color: #00559e;
+        background: rgba(0, 85, 158, 0.04);
+      }
+      .callout.warn {
+        border-color: #e88c4a;
+        background: rgba(232, 140, 74, 0.07);
+      }
+      .callout.success {
+        border-color: #26a848;
+        background: rgba(38, 168, 72, 0.07);
+      }
+      .callout.danger {
+        border-color: #d24855;
+        background: rgba(210, 72, 85, 0.07);
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Status / category pills
+   ───────────────────────────────────────────────────────────── */
+      .pill {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .pill.blue {
+        background: rgba(0, 85, 158, 0.12);
+        color: #003c70;
+      }
+      .pill.green {
+        background: rgba(38, 168, 72, 0.14);
+        color: #1d7e35;
+      }
+      .pill.amber {
+        background: rgba(232, 140, 74, 0.14);
+        color: #b56327;
+      }
+      .pill.red {
+        background: rgba(210, 72, 85, 0.12);
+        color: #9d2f3a;
+      }
+      .pill.gray {
+        background: rgba(138, 143, 152, 0.16);
+        color: #5a5f6a;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Severity badges (code-review findings)
+   ───────────────────────────────────────────────────────────── */
+      .sev {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .sev.critical {
+        background: rgba(210, 72, 85, 0.14);
+        color: #9d2f3a;
+      }
+      .sev.high {
+        background: rgba(232, 140, 74, 0.16);
+        color: #b56327;
+      }
+      .sev.medium {
+        background: rgba(0, 85, 158, 0.1);
+        color: #00559e;
+      }
+      .sev.low {
+        background: rgba(138, 143, 152, 0.16);
+        color: #5a5f6a;
+      }
+      .sev.nit {
+        background: rgba(138, 143, 152, 0.1);
+        color: #6f7480;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Tree (file layout)
+   ───────────────────────────────────────────────────────────── */
+      .tree {
+        background: #fff;
+        border: 1px solid #e7e3da;
+        border-radius: 10px;
+        padding: 16px 22px;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: #4a4f5a;
+        margin: 12px 0 20px;
+        white-space: pre;
+        overflow-x: auto;
+      }
+      .tree .new {
+        color: #1d7e35;
+        font-weight: 600;
+      }
+      .tree .del {
+        color: #9d2f3a;
+        font-weight: 600;
+        text-decoration: line-through;
+      }
+      .tree .keep {
+        color: #6f7480;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Wireframe (ASCII art block)
+   ───────────────────────────────────────────────────────────── */
+      .wireframe {
+        background: #fff;
+        border: 1px solid #e7e3da;
+        border-radius: 10px;
+        padding: 18px 22px;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        color: #1a1f2e;
+        margin: 12px 0 24px;
+        white-space: pre;
+        overflow-x: auto;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Diff / before-after pair
+   ───────────────────────────────────────────────────────────── */
+      .diff {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin: 12px 0 24px;
+      }
+      .diff-side {
+        border-radius: 10px;
+        background: #fff;
+        border: 1px solid #e7e3da;
+        overflow: hidden;
+      }
+      .diff-side h5 {
+        margin: 0;
+        padding: 8px 14px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .diff-side.before h5 {
+        background: rgba(210, 72, 85, 0.1);
+        color: #9d2f3a;
+      }
+      .diff-side.after h5 {
+        background: rgba(38, 168, 72, 0.1);
+        color: #1d7e35;
+      }
+      .diff-side pre {
+        margin: 0;
+        border-radius: 0;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Definition lists for i18n keys / key-value blocks
+   ───────────────────────────────────────────────────────────── */
+      .i18n-keys {
+        background: #0f1a2c;
+        color: #d7dde8;
+        padding: 14px 18px;
+        border-radius: 10px;
+        overflow-x: auto;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.75;
+        margin: 12px 0 20px;
+      }
+      .i18n-keys .k {
+        color: #7eb3e7;
+      }
+      .i18n-keys .arrow {
+        color: #6f7480;
+        padding: 0 6px;
+      }
+      .i18n-keys .v {
+        color: #e7d690;
+      }
+      .i18n-keys .cm {
+        color: #6f7480;
+        font-style: italic;
+      }
+      .i18n-keys .group {
+        color: #b886f5;
+        padding-top: 8px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Checklist
+   ───────────────────────────────────────────────────────────── */
+      ul.checklist {
+        list-style: none;
+        padding: 0;
+        margin: 12px 0 20px;
+      }
+      ul.checklist li {
+        padding: 6px 0 6px 28px;
+        position: relative;
+        font-size: 13.5px;
+      }
+      ul.checklist li:before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 9px;
+        width: 16px;
+        height: 16px;
+        border: 1.5px solid #c5c0b3;
+        border-radius: 4px;
+        background: #fff;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Small things
+   ───────────────────────────────────────────────────────────── */
+      ul,
+      ol {
+        padding-left: 22px;
+      }
+      li {
+        margin: 4px 0;
+      }
+      hr {
+        border: 0;
+        border-top: 1px solid #e7e3da;
+        margin: 40px 0;
+      }
+      .kicker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #00559e;
+        margin: 32px 0 -4px;
+      }
+
+      @media (max-width: 880px) {
+        .page {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          position: static;
+          height: auto;
+          border-right: 0;
+          border-bottom: 1px solid #e7e3da;
+        }
+        .content {
+          padding: 32px 24px 80px;
+        }
+        .diff {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <!-- ───────── SIDEBAR ───────── -->
+      <aside class="sidebar">
+        <h1>Triage Plugin</h1>
+        <p class="meta">Design spec<br />2026-06-04</p>
+        <nav>
+          <ol>
+            <li><a href="#intent">Intent</a></li>
+            <li><a href="#goals">Goals</a></li>
+            <li><a href="#non-goals">Non-Goals (YAGNI)</a></li>
+            <li><a href="#background">Background — why these decisions</a></li>
+            <li><a href="#architecture">Architecture</a></li>
+            <li><a href="#workstreams">Workstreams</a></li>
+            <li><a href="#behavior">Behavior preservation</a></li>
+            <li><a href="#testing">Testing</a></li>
+            <li><a href="#distribution">Distribution</a></li>
+            <li><a href="#open-questions">Open Questions</a></li>
+          </ol>
+        </nav>
+      </aside>
+
+      <!-- ───────── CONTENT ───────── -->
+      <main class="content">
+        <h1 class="title">Triage Plugin — Design</h1>
+
+        <dl class="frontmatter">
+          <dt>Date</dt>
+          <dd>2026-06-04</dd>
+          <dt>Status</dt>
+          <dd><span class="pill amber">draft</span></dd>
+          <dt>Slug</dt>
+          <dd><code>triage-plugin-design</code></dd>
+          <dt>Spec type</dt>
+          <dd>design</dd>
+          <dt>Author</dt>
+          <dd>mpiccinnonode</dd>
+          <dt>Target repo</dt>
+          <dd><code>github.com/mpiccinnonode/claude-triage</code></dd>
+        </dl>
+
+        <section id="intent">
+          <h2><span class="num">1</span> Intent</h2>
+          <p>
+            Package the existing user-global <code>/triage</code> advisory
+            classifier as a standalone, cross-platform Claude Code plugin so it
+            can be installed on any machine — the author's other machines and
+            the team's — from the <code>mpiccinnonode</code> marketplace.
+          </p>
+          <p>
+            The port is deliberately scoped to a <strong>single skill</strong>.
+            <code>/triage</code> is the only candidate that backports cleanly:
+            its architecture (dynamic classification over hardcoded skill names)
+            means it discovers whatever skills/agents are installed on the
+            target machine at runtime and routes to them, rather than importing
+            opinionated workflow skills that would compete with tools already
+            present (e.g. <code>code-review-graph</code>).
+          </p>
+          <p>
+            v1.0 is a small feature build, not a pure repackage: it consolidates
+            the skill's helper scripts to a single cross-platform runtime (Node)
+            and adds MCP-server discovery.
+          </p>
+        </section>
+
+        <section id="goals">
+          <h2><span class="num">2</span> Goals</h2>
+          <ul>
+            <li>
+              Installable plugin (own GitHub repo) mirroring the
+              <code>config-doctor</code> layout.
+            </li>
+            <li>
+              Runs on <strong>Windows, macOS, and Linux</strong> with a single
+              runtime dependency: <code>node</code>.
+            </li>
+            <li>
+              Discovers MCP servers (in addition to skills and agents) and
+              surfaces them as supporting tools in triage's recommendation
+              output.
+            </li>
+            <li>
+              No behavioral change to triage's classification, abstract-flow
+              derivation, or phase-mapping logic.
+            </li>
+          </ul>
+        </section>
+
+        <section id="non-goals">
+          <h2><span class="num">3</span> Non-Goals (YAGNI)</h2>
+          <ul>
+            <li>
+              The code-quality suite (<code>/code-review</code>,
+              <code>/dry</code>, <code>/review-then-dry</code>) — explicitly
+              out. Triage delegates the Review phase to whatever review tool the
+              target machine has.
+            </li>
+            <li>Agents, hooks, or MCP servers shipped <em>by</em> this plugin.</li>
+            <li>
+              Changes to triage's classification taxonomy or output format
+              beyond the MCP supporting-tools addition.
+            </li>
+          </ul>
+        </section>
+
+        <section id="background">
+          <h2><span class="num">4</span> Background — why these decisions</h2>
+          <ul>
+            <li>
+              <strong>Triage is the only clean backport candidate.</strong>
+              <code>/review-then-dry</code> is an orchestrator with hard
+              dependencies on <code>/code-review</code> + <code>/dry</code>, and
+              those carry author-specific conventions (spec paths, phase
+              structure). Shipping them would import review skills blind to
+              graph-based tools on the target machine — the opposite of the
+              goal.
+            </li>
+            <li>
+              <strong>Scripts are path-clean.</strong> The four helper scripts
+              take <code>$HOME</code> / <code>$(pwd)</code> as explicit
+              arguments (a deliberate "no-env" contract). They hardcode no
+              <code>~/.claude</code> paths internally — only the
+              <em>invocations inside SKILL.md</em> carry the
+              <code>~/.claude/skills/triage/</code> prefix. So the packaging
+              change is confined to SKILL.md.
+            </li>
+            <li>
+              <strong><code>${CLAUDE_PLUGIN_ROOT}</code> is the correct base.</strong>
+              Confirmed in use by installed plugins (security-guidance, warp) to
+              reference their own bundled scripts.
+            </li>
+            <li>
+              <strong>Windows needs one runtime.</strong> Three of the four
+              scripts are <code>#!/bin/sh</code> and Phase 1a uses
+              <code>python3</code>. Neither is guaranteed on Windows.
+              <code>node</code> is already required and is genuinely
+              cross-platform, so consolidating everything to Node removes the
+              <code>sh</code> + <code>python3</code> dependencies and makes the
+              plugin Windows-native.
+            </li>
+          </ul>
+        </section>
+
+        <section id="architecture">
+          <h2><span class="num">5</span> Architecture</h2>
+          <p>
+            Standalone repo, own per-repo <code>marketplace.json</code> (mirrors
+            <code>config-doctor</code>).
+          </p>
+          <div class="tree">claude-triage/
+  .claude-plugin/
+    plugin.json            <span class="keep"># name "triage", version 1.0.0, repo, MIT, keywords</span>
+    marketplace.json       <span class="keep"># standalone, owner mpiccinnonode</span>
+  skills/
+    triage/
+      SKILL.md             <span class="keep"># invocation paths -> ${CLAUDE_PLUGIN_ROOT}; +MCP row in 2nd pass</span>
+      scripts/             <span class="keep"># ALL Node (.mjs), cross-platform</span>
+        <span class="new">discover-skills.mjs</span>      <span class="keep"># + MCP-server source</span>
+        <span class="new">resolve-triage-path.mjs</span>  <span class="keep"># ported from .sh</span>
+        <span class="new">triage-recall.mjs</span>        <span class="keep"># ported from .sh</span>
+        <span class="new">find-open-specs.mjs</span>      <span class="keep"># ported from .sh</span>
+      references/
+        triage-schema.md         <span class="keep"># copied verbatim</span>
+        offload-scripts.md       <span class="keep"># vendored copy (script-contract doc)</span>
+  CLAUDE.md                <span class="keep"># what the plugin is + dev notes</span>
+  README.md                <span class="keep"># install + usage + runtime requirement (node)</span>
+  .husky/                  <span class="keep"># mirror config-doctor pre-commit tooling</span>
+  .markdownlint.yaml</div>
+          <p>
+            Single runtime dependency after the port: <strong>node</strong>
+            (author is on v22; scripts target a conservative baseline — see Open
+            Questions).
+          </p>
+        </section>
+
+        <section id="workstreams">
+          <h2><span class="num">6</span> Workstreams</h2>
+
+          <h3>1. Package</h3>
+          <ul>
+            <li>
+              Scaffold repo +
+              <code>.claude-plugin/{plugin.json, marketplace.json}</code>
+              mirroring <code>config-doctor</code>.
+            </li>
+            <li>
+              Rewrite the ~5 script-invocation paths in <code>SKILL.md</code>:
+              <code>~/.claude/skills/triage/scripts/X</code> →
+              <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/X</code> (Phases
+              1a, 1b, 1c, 6).
+            </li>
+            <li>
+              Repoint the two <code>offload-scripts.md</code> references
+              (SKILL.md + the discover script comment) to
+              <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/references/offload-scripts.md</code>.
+            </li>
+            <li>
+              Copy <code>triage-schema.md</code> verbatim; vendor
+              <code>offload-scripts.md</code> into <code>references/</code>.
+            </li>
+            <li>
+              Add <code>CLAUDE.md</code>, <code>README.md</code>, husky +
+              markdownlint tooling.
+            </li>
+          </ul>
+
+          <h3>2. Node consolidation (Windows portability)</h3>
+          <ul>
+            <li>
+              Port <code>resolve-triage-path.sh</code>,
+              <code>triage-recall.sh</code>, <code>find-open-specs.sh</code> →
+              <code>.mjs</code>, preserving each script's existing stdout JSON
+              contract, exit codes, and argument signature exactly (so SKILL.md
+              prose describing them stays accurate).
+            </li>
+            <li>
+              Replace the Phase 1a <code>python3 -c</code> JSON-pluck (extracting
+              <code>.path</code>) with a Node equivalent or a flag on
+              <code>resolve-triage-path.mjs</code>.
+            </li>
+            <li>
+              Net runtime dependency: <code>node</code> only. No
+              <code>sh</code>, no <code>python3</code>.
+            </li>
+          </ul>
+
+          <h3>3. MCP discovery</h3>
+          <ul>
+            <li>
+              <code>discover-skills.mjs</code> gains an MCP-server source. Read
+              server declarations from the three locations:
+              <ul>
+                <li>user-level <code>~/.claude.json</code> (<code>mcpServers</code>),</li>
+                <li>project-level <code>.mcp.json</code>,</li>
+                <li>plugin manifests that declare <code>mcpServers</code>.</li>
+              </ul>
+            </li>
+            <li>
+              Emit MCP servers into the candidate list as a new <code>kind</code>
+              (e.g. <code>mcp-server</code>) carrying
+              <code>{ name, description, scope }</code>.
+            </li>
+            <li>
+              SKILL.md's tool-shaped <strong>second pass</strong> (Phase 4) gains
+              an <strong>MCP</strong> row mapping discovered servers to
+              supporting-tool shapes (library-docs, memory-recall,
+              code-understanding, code-review). Servers surface in the
+              <strong>Supporting Skills</strong> block, not as phase
+              invocations. Concrete motivating case: the target machine's
+              <code>code-review-graph</code> plugin ships an MCP server — triage
+              discovers it here automatically, with no plugin-specific knowledge
+              baked into the skill.
+            </li>
+          </ul>
+          <div class="callout warn">
+            <strong>Documented limitation:</strong> discovery is server-level,
+            not tool-level. A disk scan sees the server (name + description where
+            present), not its individual tool schemas, which are runtime-only.
+            Triage states the server is available; it does not reason about
+            individual MCP tools.
+          </div>
+        </section>
+
+        <section id="behavior">
+          <h2><span class="num">7</span> Behavior preservation</h2>
+          <p>
+            The classification table, abstract-flow derivation, tie-breaking,
+            generic-prompt fallback, persistence model
+            (<code>.claude/triage/&lt;slug&gt;.yaml</code> in the <em>target</em>
+            project), and confidence calibration are all unchanged. The only
+            output-surface change is the MCP row in the supporting-tools second
+            pass.
+          </p>
+        </section>
+
+        <section id="testing">
+          <h2><span class="num">8</span> Testing</h2>
+          <ul>
+            <li>
+              <strong>Script parity:</strong> for each ported <code>.mjs</code>,
+              assert identical stdout JSON, exit codes, and behavior versus the
+              original <code>.sh</code> across the cases in
+              <code>references/triage-schema.md</code> and the existing
+              <code>evals/</code> (e.g. resolve-path with/without project
+              <code>.claude/</code>, recall hit/miss, open-specs
+              empty/non-empty).
+            </li>
+            <li>
+              <strong>Cross-platform smoke:</strong> run the four scripts under
+              Node on macOS and on Windows (or a Windows CI runner) to confirm no
+              POSIX assumptions leaked into the ports (path separators, line
+              endings).
+            </li>
+            <li>
+              <strong>MCP discovery:</strong> unit-test the new source against
+              fixture <code>~/.claude.json</code> / <code>.mcp.json</code> /
+              plugin-manifest inputs, including the zero-MCP case (must not
+              error; omits the MCP row).
+            </li>
+            <li>
+              <strong>End-to-end:</strong> install the built plugin locally, run
+              <code>/triage</code> on a sample task in a repo that has a
+              configured MCP server, and confirm the server appears in Supporting
+              Skills.
+            </li>
+          </ul>
+        </section>
+
+        <section id="distribution">
+          <h2><span class="num">9</span> Distribution</h2>
+          <ul>
+            <li>
+              Tag <code>v1.0.0</code>; publish via the
+              <code>mpiccinnonode</code> marketplace.
+            </li>
+            <li>
+              README documents the single prerequisite (<code>node</code>) and
+              the install command.
+            </li>
+          </ul>
+        </section>
+
+        <section id="open-questions">
+          <h2><span class="num">10</span> Open Questions</h2>
+          <ol>
+            <li>
+              <strong>Node baseline</strong> — author is on v22. Pick a
+              conservative minimum (e.g. Node 18 LTS) for the team and avoid
+              newer-only APIs in the ports.
+            </li>
+            <li>
+              <strong>Marketplace shape</strong> — standalone per-repo
+              <code>marketplace.json</code> (matches <code>config-doctor</code>)
+              vs. a shared <code>mpiccinnonode</code> marketplace aggregating
+              both plugins. Defaulting to standalone for consistency.
+            </li>
+          </ol>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

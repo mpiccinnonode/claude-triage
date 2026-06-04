@@ -1,0 +1,16 @@
+{
+  "name": "mpiccinnonode",
+  "owner": { "name": "mpiccinnonode" },
+  "metadata": {
+    "description": "Claude Code plugins by mpiccinnonode",
+    "homepage": "https://github.com/mpiccinnonode/claude-triage"
+  },
+  "plugins": [
+    {
+      "name": "triage",
+      "version": "1.0.0",
+      "source": "./",
+      "description": "Advisory task classifier that routes tasks to the best available skill, agent, or MCP server."
+    }
+  ]
+}

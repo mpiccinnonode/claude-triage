@@ -1,0 +1,1505 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Triage Plugin Implementation Plan</title>
+    <style>
+      /* ─────────────────────────────────────────────────────────────
+   Reset + base
+   ───────────────────────────────────────────────────────────── */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        font-family:
+          "Manrope",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+        color: #1a1f2e;
+        background: #f5f3ee;
+        line-height: 1.5;
+        font-size: 15px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Layout: sticky sidebar + scrollable content
+   ───────────────────────────────────────────────────────────── */
+      .page {
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        gap: 0;
+        min-height: 100vh;
+      }
+      .sidebar {
+        background: #fff;
+        border-right: 1px solid #e7e3da;
+        padding: 32px 22px;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow-y: auto;
+      }
+      .sidebar h1 {
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        margin: 0 0 4px;
+        color: #00559e;
+      }
+      .sidebar p.meta {
+        font-size: 11px;
+        color: #6f7480;
+        margin: 0 0 20px;
+        line-height: 1.45;
+      }
+      .sidebar nav ol {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        counter-reset: section;
+        border-left: 1px solid #e7e3da;
+      }
+      .sidebar nav ol li {
+        counter-increment: section;
+      }
+      .sidebar nav ol li a {
+        display: block;
+        padding: 8px 14px;
+        margin-left: -1px;
+        border-left: 2px solid transparent;
+        font-size: 13px;
+        color: #4a4f5a;
+        text-decoration: none;
+        transition:
+          color 100ms ease,
+          border-color 100ms ease,
+          background 100ms ease;
+      }
+      .sidebar nav ol li a:hover {
+        color: #00559e;
+        background: rgba(0, 85, 158, 0.04);
+      }
+      .sidebar nav ol li a:before {
+        content: counter(section) ". ";
+        color: #9aa0ab;
+        font-weight: 600;
+      }
+      .sidebar nav ol li a.active {
+        color: #00559e;
+        border-left-color: #00559e;
+        font-weight: 600;
+      }
+
+      .content {
+        padding: 48px 56px 96px;
+        max-width: 1080px;
+      }
+      .content > section {
+        scroll-margin-top: 24px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Typography
+   ───────────────────────────────────────────────────────────── */
+      h1.title {
+        font-size: 32px;
+        font-weight: 800;
+        line-height: 1.15;
+        margin: 0 0 8px;
+        letter-spacing: -0.01em;
+        color: #0a1729;
+      }
+      .frontmatter {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 18px;
+        padding: 18px 22px;
+        background: #fff;
+        border-radius: 12px;
+        border: 1px solid #e7e3da;
+        margin: 24px 0 40px;
+        font-size: 13px;
+      }
+      .frontmatter dt {
+        color: #6f7480;
+        font-weight: 600;
+      }
+      .frontmatter dd {
+        margin: 0;
+        color: #1a1f2e;
+      }
+      .frontmatter dd code {
+        font-size: 12px;
+      }
+      .frontmatter dd a {
+        color: #00559e;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(0, 85, 158, 0.3);
+      }
+
+      h2 {
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.2;
+        margin: 56px 0 16px;
+        color: #0a1729;
+        letter-spacing: -0.01em;
+      }
+      h2 .num {
+        display: inline-block;
+        width: 38px;
+        height: 38px;
+        border-radius: 9999px;
+        background: #00559e;
+        color: #fff;
+        text-align: center;
+        line-height: 38px;
+        font-size: 14px;
+        font-weight: 700;
+        margin-right: 12px;
+        vertical-align: middle;
+      }
+      h3 {
+        font-size: 17px;
+        font-weight: 700;
+        margin: 32px 0 12px;
+        color: #0a1729;
+      }
+      h4 {
+        font-size: 14px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin: 24px 0 8px;
+        color: #4a4f5a;
+      }
+      p {
+        margin: 8px 0 14px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Inline code + code blocks
+   ───────────────────────────────────────────────────────────── */
+      code {
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 0.88em;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: rgba(0, 85, 158, 0.07);
+        color: #00559e;
+        word-break: break-word;
+      }
+      pre {
+        background: #0f1a2c;
+        color: #d7dde8;
+        padding: 16px 18px;
+        border-radius: 10px;
+        overflow-x: auto;
+        font-size: 12.5px;
+        line-height: 1.5;
+        margin: 12px 0 20px;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+      }
+      pre code {
+        background: transparent;
+        color: inherit;
+        padding: 0;
+        font-size: inherit;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Tables
+   ───────────────────────────────────────────────────────────── */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0 24px;
+        font-size: 13px;
+        background: #fff;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #e7e3da;
+      }
+      th,
+      td {
+        padding: 10px 14px;
+        text-align: left;
+        border-bottom: 1px solid #f0ede5;
+        vertical-align: top;
+      }
+      th {
+        background: #fafaf7;
+        font-weight: 700;
+        color: #4a4f5a;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      td code {
+        font-size: 11.5px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Callouts
+   ───────────────────────────────────────────────────────────── */
+      .callout {
+        margin: 16px 0;
+        padding: 14px 18px;
+        border-radius: 10px;
+        border-left: 4px solid;
+        background: #fff;
+        font-size: 13.5px;
+        line-height: 1.55;
+      }
+      .callout strong {
+        font-weight: 700;
+      }
+      .callout.info {
+        border-color: #00559e;
+        background: rgba(0, 85, 158, 0.04);
+      }
+      .callout.warn {
+        border-color: #e88c4a;
+        background: rgba(232, 140, 74, 0.07);
+      }
+      .callout.success {
+        border-color: #26a848;
+        background: rgba(38, 168, 72, 0.07);
+      }
+      .callout.danger {
+        border-color: #d24855;
+        background: rgba(210, 72, 85, 0.07);
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Status / category pills
+   ───────────────────────────────────────────────────────────── */
+      .pill {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .pill.blue {
+        background: rgba(0, 85, 158, 0.12);
+        color: #003c70;
+      }
+      .pill.green {
+        background: rgba(38, 168, 72, 0.14);
+        color: #1d7e35;
+      }
+      .pill.amber {
+        background: rgba(232, 140, 74, 0.14);
+        color: #b56327;
+      }
+      .pill.red {
+        background: rgba(210, 72, 85, 0.12);
+        color: #9d2f3a;
+      }
+      .pill.gray {
+        background: rgba(138, 143, 152, 0.16);
+        color: #5a5f6a;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Severity badges (code-review findings)
+   ───────────────────────────────────────────────────────────── */
+      .sev {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .sev.critical {
+        background: rgba(210, 72, 85, 0.14);
+        color: #9d2f3a;
+      }
+      .sev.high {
+        background: rgba(232, 140, 74, 0.16);
+        color: #b56327;
+      }
+      .sev.medium {
+        background: rgba(0, 85, 158, 0.1);
+        color: #00559e;
+      }
+      .sev.low {
+        background: rgba(138, 143, 152, 0.16);
+        color: #5a5f6a;
+      }
+      .sev.nit {
+        background: rgba(138, 143, 152, 0.1);
+        color: #6f7480;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Tree (file layout)
+   ───────────────────────────────────────────────────────────── */
+      .tree {
+        background: #fff;
+        border: 1px solid #e7e3da;
+        border-radius: 10px;
+        padding: 16px 22px;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: #4a4f5a;
+        margin: 12px 0 20px;
+        white-space: pre;
+        overflow-x: auto;
+      }
+      .tree .new {
+        color: #1d7e35;
+        font-weight: 600;
+      }
+      .tree .del {
+        color: #9d2f3a;
+        font-weight: 600;
+        text-decoration: line-through;
+      }
+      .tree .keep {
+        color: #6f7480;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Wireframe (ASCII art block)
+   ───────────────────────────────────────────────────────────── */
+      .wireframe {
+        background: #fff;
+        border: 1px solid #e7e3da;
+        border-radius: 10px;
+        padding: 18px 22px;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        color: #1a1f2e;
+        margin: 12px 0 24px;
+        white-space: pre;
+        overflow-x: auto;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Diff / before-after pair
+   ───────────────────────────────────────────────────────────── */
+      .diff {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin: 12px 0 24px;
+      }
+      .diff-side {
+        border-radius: 10px;
+        background: #fff;
+        border: 1px solid #e7e3da;
+        overflow: hidden;
+      }
+      .diff-side h5 {
+        margin: 0;
+        padding: 8px 14px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .diff-side.before h5 {
+        background: rgba(210, 72, 85, 0.1);
+        color: #9d2f3a;
+      }
+      .diff-side.after h5 {
+        background: rgba(38, 168, 72, 0.1);
+        color: #1d7e35;
+      }
+      .diff-side pre {
+        margin: 0;
+        border-radius: 0;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Definition lists for i18n keys / key-value blocks
+   ───────────────────────────────────────────────────────────── */
+      .i18n-keys {
+        background: #0f1a2c;
+        color: #d7dde8;
+        padding: 14px 18px;
+        border-radius: 10px;
+        overflow-x: auto;
+        font-family: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.75;
+        margin: 12px 0 20px;
+      }
+      .i18n-keys .k {
+        color: #7eb3e7;
+      }
+      .i18n-keys .arrow {
+        color: #6f7480;
+        padding: 0 6px;
+      }
+      .i18n-keys .v {
+        color: #e7d690;
+      }
+      .i18n-keys .cm {
+        color: #6f7480;
+        font-style: italic;
+      }
+      .i18n-keys .group {
+        color: #b886f5;
+        padding-top: 8px;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Checklist
+   ───────────────────────────────────────────────────────────── */
+      ul.checklist {
+        list-style: none;
+        padding: 0;
+        margin: 12px 0 20px;
+      }
+      ul.checklist li {
+        padding: 6px 0 6px 28px;
+        position: relative;
+        font-size: 13.5px;
+      }
+      ul.checklist li:before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 9px;
+        width: 16px;
+        height: 16px;
+        border: 1.5px solid #c5c0b3;
+        border-radius: 4px;
+        background: #fff;
+      }
+
+      /* ─────────────────────────────────────────────────────────────
+   Small things
+   ───────────────────────────────────────────────────────────── */
+      ul,
+      ol {
+        padding-left: 22px;
+      }
+      li {
+        margin: 4px 0;
+      }
+      hr {
+        border: 0;
+        border-top: 1px solid #e7e3da;
+        margin: 40px 0;
+      }
+      .kicker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #00559e;
+        margin: 32px 0 -4px;
+      }
+
+      @media (max-width: 880px) {
+        .page {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          position: static;
+          height: auto;
+          border-right: 0;
+          border-bottom: 1px solid #e7e3da;
+        }
+        .content {
+          padding: 32px 24px 80px;
+        }
+        .diff {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <aside class="sidebar">
+        <h1>Triage Plugin</h1>
+        <p class="meta">Implementation plan<br />2026-06-04</p>
+        <nav>
+          <ol>
+            <li><a href="#source-references-read-before-starting">Source references (read before starting)</a></li>
+            <li><a href="#file-structure">File Structure</a></li>
+            <li><a href="#self-review">Self-Review</a></li>
+          </ol>
+        </nav>
+      </aside>
+      <main class="content">
+        <h1 class="title">Triage Plugin Implementation Plan</h1>
+        <section id="preamble">
+<div class="callout info"><strong>For agentic workers:</strong> REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (<code>- [ ]</code>) syntax for tracking.</div>
+<p><strong>Goal:</strong> Package the user-global <code>/triage</code> skill as a standalone, cross-platform (<code>node</code>-only) Claude Code plugin that also discovers MCP servers.</p>
+<p><strong>Architecture:</strong> Single-skill plugin mirroring <code>config-doctor</code>'s repo layout. The three POSIX <code>.sh</code> helper scripts are ported to Node <code>.mjs</code> (eliminating <code>sh</code>/<code>jq</code>/<code>awk</code>/<code>sed</code>/<code>tr</code>/<code>python3</code>); <code>discover-skills.mjs</code> drops its <code>yq</code> spawn (using its existing inline parser) and gains an MCP-server discovery source. Each ported script preserves its predecessor's exact stdout contract, verified by golden-output parity tests.</p>
+<p><strong>Tech Stack:</strong> Node ≥ 18 (ESM <code>.mjs</code>), <code>node:test</code> + <code>node:assert</code> (no test-framework dependency), <code>${CLAUDE_PLUGIN_ROOT}</code> for in-plugin paths.</p>
+        </section>
+
+        <section id="source-references-read-before-starting">
+          <h2><span class="num">1</span> Source references (read before starting)</h2>
+<p>The originals being ported live in the author's user-global skill dir. Treat them as read-only reference:</p>
+<ul>
+<li><code>~/.claude/skills/triage/scripts/resolve-triage-path.sh</code></li>
+<li><code>~/.claude/skills/triage/scripts/find-open-specs.sh</code></li>
+<li><code>~/.claude/skills/triage/scripts/triage-recall.sh</code></li>
+<li><code>~/.claude/skills/triage/scripts/discover-skills.mjs</code></li>
+<li><code>~/.claude/skills/triage/SKILL.md</code></li>
+<li><code>~/.claude/skills/triage/references/triage-schema.md</code></li>
+<li><code>~/.claude/skills/_conventions/offload-scripts.md</code></li>
+</ul>
+<p>Design spec: <code>docs/superpowers/specs/2026-06-04-triage-plugin-design.md</code>.</p>
+        </section>
+
+        <section id="file-structure">
+          <h2><span class="num">2</span> File Structure</h2>
+<pre><code>claude-triage/                          # repo root (github.com/mpiccinnonode/claude-triage)
+  .claude-plugin/
+    plugin.json                         # plugin manifest (name, version, repo)
+    marketplace.json                    # standalone marketplace, owner mpiccinnonode
+  skills/triage/
+    SKILL.md                            # paths -&gt; ${CLAUDE_PLUGIN_ROOT}; +MCP 2nd-pass row
+    scripts/
+      discover-skills.mjs               # MODIFIED: drop yq spawn; + MCP discovery
+      resolve-triage-path.mjs           # PORTED from .sh (+ --path-only)
+      triage-recall.mjs                 # PORTED from .sh
+      find-open-specs.mjs               # PORTED from .sh
+    references/
+      triage-schema.md                  # copied verbatim
+      offload-scripts.md                # vendored copy
+  test/
+    fixtures/                           # input trees + JSON fixtures for tests
+    golden/                             # captured legacy stdout for parity
+    resolve-triage-path.test.mjs
+    find-open-specs.test.mjs
+    triage-recall.test.mjs
+    discover-skills.test.mjs
+  package.json                          # { "test": "node --test test/" }
+  .markdownlint.yaml
+  CLAUDE.md
+  README.md
+  .gitignore</code></pre>
+<p>Responsibilities: each <code>scripts/*.mjs</code> is one self-contained CLI with a fixed argv signature and a stdout JSON/text contract. Each <code>test/*.test.mjs</code> verifies exactly one script. <code>discover-skills.mjs</code> is the only script with new behavior (MCP); the other three are contract-preserving ports.</p>
+<h3>Task 0: Scaffold repo, manifests, and copied assets</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Create: <code>~/Projects/GitHub/claude-triage/.gitignore</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/package.json</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/.claude-plugin/plugin.json</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/.claude-plugin/marketplace.json</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/.markdownlint.yaml</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/README.md</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/CLAUDE.md</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/skills/triage/references/triage-schema.md</code> (copied)</li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/skills/triage/references/offload-scripts.md</code> (vendored copy)</li>
+</ul>
+<ul class="checklist">
+<li><strong>Step 1: Initialize git and directory tree</strong></li>
+</ul>
+<pre><code>cd ~/Projects/GitHub/claude-triage
+git init
+mkdir -p .claude-plugin skills/triage/scripts skills/triage/references test/fixtures test/golden</code></pre>
+<ul class="checklist">
+<li>**Step 2: Write <code>.gitignore</code>**</li>
+</ul>
+<pre><code>node_modules/
+.DS_Store</code></pre>
+<ul class="checklist">
+<li>**Step 3: Write <code>package.json</code>**</li>
+</ul>
+<pre><code>{
+  "name": "triage-plugin",
+  "version": "1.0.0",
+  "description": "Advisory task classifier that routes natural-language tasks to the right installed skill, agent, or MCP server.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "&gt;=18" },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}</code></pre>
+<ul class="checklist">
+<li>**Step 4: Write <code>.claude-plugin/plugin.json</code>**</li>
+</ul>
+<pre><code>{
+  "name": "triage",
+  "version": "1.0.0",
+  "description": "Advisory task classifier — reads your installed skills, agents, and MCP servers, classifies a task into a workflow shape, and maps each phase to the best available invocation. Never dispatches agents or edits code.",
+  "author": { "name": "mpiccinnonode" },
+  "repository": "https://github.com/mpiccinnonode/claude-triage",
+  "license": "MIT",
+  "keywords": ["triage", "routing", "skills", "workflow", "onboarding", "mcp"]
+}</code></pre>
+<ul class="checklist">
+<li>**Step 5: Write <code>.claude-plugin/marketplace.json</code>**</li>
+</ul>
+<pre><code>{
+  "name": "mpiccinnonode",
+  "owner": { "name": "mpiccinnonode" },
+  "metadata": {
+    "description": "Claude Code plugins by mpiccinnonode",
+    "homepage": "https://github.com/mpiccinnonode/claude-triage"
+  },
+  "plugins": [
+    {
+      "name": "triage",
+      "version": "1.0.0",
+      "source": "./",
+      "description": "Advisory task classifier that routes tasks to the best available skill, agent, or MCP server."
+    }
+  ]
+}</code></pre>
+<ul class="checklist">
+<li>**Step 6: Write <code>.markdownlint.yaml</code>** (copy config-doctor's; if unavailable use this minimal baseline)</li>
+</ul>
+<pre><code>default: true
+MD013: false
+MD033: false
+MD041: false</code></pre>
+<ul class="checklist">
+<li><strong>Step 7: Copy reference docs verbatim</strong></li>
+</ul>
+<pre><code>cd ~/Projects/GitHub/claude-triage
+cp ~/.claude/skills/triage/references/triage-schema.md skills/triage/references/triage-schema.md
+cp ~/.claude/skills/_conventions/offload-scripts.md skills/triage/references/offload-scripts.md</code></pre>
+<ul class="checklist">
+<li>**Step 8: Write <code>README.md</code>**</li>
+</ul>
+<pre><code># triage
+
+Advisory task classifier for Claude Code. Describe a task in natural language and `/triage` classifies it into a workflow shape, then maps each phase to the best-matching skill, agent, or MCP server you actually have installed — or emits a copy-pasteable prompt when nothing matches.
+
+## Requirements
+
+- **Node ≥ 18** (the only runtime dependency; all helper scripts are Node — no shell, jq, python, or yq needed).
+
+## Install
+</code></pre>
+<p>/plugin marketplace add mpiccinnonode/claude-triage /plugin install triage@mpiccinnonode</p>
+<pre><code>
+## Usage
+</code></pre>
+<p>/triage &lt;task description&gt;</p>
+<pre><code>
+Triage never dispatches agents or edits code — it recommends and records a triage decision at `.claude/triage/&lt;slug&gt;.yaml` in your project.</code></pre>
+<ul class="checklist">
+<li>**Step 9: Write <code>CLAUDE.md</code>** (project-dev notes)</li>
+</ul>
+<pre><code># triage plugin — dev notes
+
+Single-skill plugin packaging the `/triage` classifier.
+
+- Skill body: `skills/triage/SKILL.md`. In-plugin paths use `${CLAUDE_PLUGIN_ROOT}`.
+- Helper scripts: `skills/triage/scripts/*.mjs` — Node only, no shell/jq/python/yq.
+- Each script has a fixed argv signature + stdout contract documented in its header. Three were ported 1:1 from POSIX `.sh`; parity is locked by golden-output tests in `test/`.
+- `discover-skills.mjs` additionally discovers MCP servers (project `.mcp.json`, `~/.claude.json` per-project entry, and plugin `.mcp.json`).
+- Run tests: `npm test` (uses node:test, no deps).</code></pre>
+<ul class="checklist">
+<li><strong>Step 10: Commit</strong></li>
+</ul>
+<pre><code>cd ~/Projects/GitHub/claude-triage
+git add -A
+git commit -m "chore: scaffold triage plugin (manifests, tooling, copied references)"</code></pre>
+<h3>Task 1: Port <code>resolve-triage-path.sh</code> → <code>resolve-triage-path.mjs</code></h3>
+<p>Adds a <code>--path-only</code> flag so the skill no longer pipes through <code>python3</code> to extract <code>.path</code>.</p>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Create: <code>~/Projects/GitHub/claude-triage/skills/triage/scripts/resolve-triage-path.mjs</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/test/resolve-triage-path.test.mjs</code></li>
+</ul>
+<ul class="checklist">
+<li><strong>Step 1: Write the failing parity test</strong></li>
+</ul>
+<pre><code>// test/resolve-triage-path.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT = fileURLToPath(new URL("../skills/triage/scripts/resolve-triage-path.mjs", import.meta.url));
+const run = (args) =&gt; execFileSync("node", [SCRIPT, ...args], { encoding: "utf8" });
+const runFail = (args) =&gt; {
+  try { execFileSync("node", [SCRIPT, ...args], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }); return null; }
+  catch (e) { return { status: e.status, stderr: e.stderr }; }
+};
+
+test("project triage dir present -&gt; scope project", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "tr-"));
+  mkdirSync(join(root, ".claude", "triage"), { recursive: true });
+  const out = JSON.parse(run(["--root", root, "--home", "/home/x"]));
+  assert.deepEqual(out, { path: join(root, ".claude", "triage"), scope: "project" });
+});
+
+test(".claude present but no triage dir -&gt; scope project, path still triage", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "tr-"));
+  mkdirSync(join(root, ".claude"), { recursive: true });
+  const out = JSON.parse(run(["--root", root, "--home", "/home/x"]));
+  assert.deepEqual(out, { path: join(root, ".claude", "triage"), scope: "project" });
+});
+
+test("no .claude, existing user-global triage -&gt; scope user", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "tr-"));
+  const home = mkdtempSync(join(tmpdir(), "home-"));
+  const slug = root.replaceAll("/", "-");
+  mkdirSync(join(home, ".claude", "projects", slug, "triage"), { recursive: true });
+  const out = JSON.parse(run(["--root", root, "--home", home]));
+  assert.deepEqual(out, { path: join(home, ".claude", "projects", slug, "triage"), scope: "user" });
+});
+
+test("nothing configured -&gt; null/null", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "tr-"));
+  const home = mkdtempSync(join(tmpdir(), "home-"));
+  const out = JSON.parse(run(["--root", root, "--home", home]));
+  assert.deepEqual(out, { path: null, scope: null });
+});
+
+test("--path-only emits bare path", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "tr-"));
+  mkdirSync(join(root, ".claude", "triage"), { recursive: true });
+  const out = run(["--root", root, "--home", "/home/x", "--path-only"]).trim();
+  assert.equal(out, join(root, ".claude", "triage"));
+});
+
+test("--path-only on null emits empty line", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "tr-"));
+  const home = mkdtempSync(join(tmpdir(), "home-"));
+  const out = run(["--root", root, "--home", home, "--path-only"]);
+  assert.equal(out, "\n");
+});
+
+test("relative --root exits 2", () =&gt; {
+  const r = runFail(["--root", "rel/path", "--home", "/home/x"]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /must be absolute/);
+});
+
+test("missing --home exits 2", () =&gt; {
+  const r = runFail(["--root", "/abs"]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--home is required/);
+});</code></pre>
+<ul class="checklist">
+<li><strong>Step 2: Run test to verify it fails</strong></li>
+</ul>
+<p>Run: <code>cd ~/Projects/GitHub/claude-triage &amp;&amp; node --test test/resolve-triage-path.test.mjs</code> Expected: FAIL — <code>Cannot find module .../resolve-triage-path.mjs</code>.</p>
+<ul class="checklist">
+<li>**Step 3: Write <code>resolve-triage-path.mjs</code>**</li>
+</ul>
+<pre><code>#!/usr/bin/env node
+// Serves: triage SKILL.md — storage path detection (Phase 6, Phase 1a active check).
+// Inputs (argv): --root &lt;abs&gt; --home &lt;abs&gt; [--path-only]
+// stdout (default): {"path":"&lt;abs&gt;","scope":"project"|"user"} | {"path":null,"scope":null}
+// stdout (--path-only): the resolved path, or an empty line if null (replaces the old python3 pluck).
+// Precedence: &lt;root&gt;/.claude/triage/  &gt;  &lt;root&gt;/.claude/ exists  &gt;  &lt;home&gt;/.claude/projects/&lt;slug&gt;/triage/  &gt;  null.
+// slug = &lt;root&gt; with '/' -&gt; '-'. Exit 0 on success; exit 2 + stderr on bad argv.
+import { statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+
+function die(msg) { process.stderr.write(`resolve-triage-path: ${msg}\n`); process.exit(2); }
+function isDir(p) { try { return statSync(p).isDirectory(); } catch { return false; } }
+
+const argv = process.argv.slice(2);
+let root = "", home = "", pathOnly = false;
+for (let i = 0; i &lt; argv.length; i++) {
+  const a = argv[i];
+  if (a === "--root") { if (i + 1 &gt;= argv.length) die("--root requires a value"); root = argv[++i]; }
+  else if (a === "--home") { if (i + 1 &gt;= argv.length) die("--home requires a value"); home = argv[++i]; }
+  else if (a === "--path-only") { pathOnly = true; }
+  else die(`unknown arg: ${a}`);
+}
+if (!root) die("--root is required");
+if (!home) die("--home is required");
+if (!isAbsolute(root)) die(`--root must be absolute: ${root}`);
+if (!isAbsolute(home)) die(`--home must be absolute: ${home}`);
+
+const projectTriage = join(root, ".claude", "triage");
+let result;
+if (isDir(projectTriage)) result = { path: projectTriage, scope: "project" };
+else if (isDir(join(root, ".claude"))) result = { path: projectTriage, scope: "project" };
+else {
+  const slug = root.replaceAll("/", "-");
+  const userTriage = join(home, ".claude", "projects", slug, "triage");
+  result = isDir(userTriage) ? { path: userTriage, scope: "user" } : { path: null, scope: null };
+}
+
+process.stdout.write(pathOnly ? `${result.path ?? ""}\n` : `${JSON.stringify(result)}\n`);</code></pre>
+<ul class="checklist">
+<li><strong>Step 4: Run test to verify it passes</strong></li>
+</ul>
+<p>Run: <code>cd ~/Projects/GitHub/claude-triage &amp;&amp; node --test test/resolve-triage-path.test.mjs</code> Expected: PASS — all 8 subtests ok.</p>
+<ul class="checklist">
+<li><strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code>git add skills/triage/scripts/resolve-triage-path.mjs test/resolve-triage-path.test.mjs
+git commit -m "feat: port resolve-triage-path to node with --path-only"</code></pre>
+<h3>Task 2: Port <code>find-open-specs.sh</code> → <code>find-open-specs.mjs</code></h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Create: <code>~/Projects/GitHub/claude-triage/skills/triage/scripts/find-open-specs.mjs</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/test/find-open-specs.test.mjs</code></li>
+</ul>
+<ul class="checklist">
+<li><strong>Step 1: Write the failing test</strong></li>
+</ul>
+<pre><code>// test/find-open-specs.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT = fileURLToPath(new URL("../skills/triage/scripts/find-open-specs.mjs", import.meta.url));
+const run = (args) =&gt; execFileSync("node", [SCRIPT, ...args], { encoding: "utf8" });
+const runFail = (args) =&gt; {
+  try { execFileSync("node", [SCRIPT, ...args], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }); return null; }
+  catch (e) { return { status: e.status, stderr: e.stderr }; }
+};
+
+test("no specs dir -&gt; empty array", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "fos-"));
+  assert.deepEqual(JSON.parse(run(["--root", root])), []);
+});
+
+test("finds .md recursively, sorted by path, slug is basename minus .md", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "fos-"));
+  mkdirSync(join(root, "specs", "sub"), { recursive: true });
+  writeFileSync(join(root, "specs", "b-feature.md"), "x");
+  writeFileSync(join(root, "specs", "a-feature.md"), "x");
+  writeFileSync(join(root, "specs", "sub", "c-feature.md"), "x");
+  writeFileSync(join(root, "specs", "ignore.txt"), "x");
+  const out = JSON.parse(run(["--root", root]));
+  assert.deepEqual(out, [
+    { slug: "a-feature", path: join(root, "specs", "a-feature.md") },
+    { slug: "b-feature", path: join(root, "specs", "b-feature.md") },
+    { slug: "c-feature", path: join(root, "specs", "sub", "c-feature.md") },
+  ]);
+});
+
+test("relative root exits 2", () =&gt; {
+  const r = runFail(["--root", "rel"]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /must be absolute/);
+});</code></pre>
+<ul class="checklist">
+<li><strong>Step 2: Run test to verify it fails</strong></li>
+</ul>
+<p>Run: <code>node --test test/find-open-specs.test.mjs</code> Expected: FAIL — module not found.</p>
+<ul class="checklist">
+<li>**Step 3: Write <code>find-open-specs.mjs</code>**</li>
+</ul>
+<pre><code>#!/usr/bin/env node
+// Serves: triage SKILL.md — open-specs scan (Phase 1c).
+// Inputs (argv): --root &lt;abs&gt;
+// stdout: JSON array of { "slug": "&lt;basename-minus-md&gt;", "path": "&lt;abs&gt;" }, recursive under &lt;root&gt;/specs, sorted by path.
+// Missing specs/ -&gt; []. Exit 2 + stderr on missing/relative/non-dir --root.
+import { statSync, readdirSync } from "node:fs";
+import { isAbsolute, join, basename } from "node:path";
+
+function die(msg) { process.stderr.write(`find-open-specs: ${msg}\n`); process.exit(2); }
+function isDir(p) { try { return statSync(p).isDirectory(); } catch { return false; } }
+
+const argv = process.argv.slice(2);
+let root = "";
+for (let i = 0; i &lt; argv.length; i++) {
+  const a = argv[i];
+  if (a === "--root") { if (i + 1 &gt;= argv.length) die("--root requires a value"); root = argv[++i]; }
+  else die(`unknown arg: ${a}`);
+}
+if (!root) die("--root is required");
+if (!isAbsolute(root)) die(`--root must be absolute: ${root}`);
+if (!isDir(root)) die(`root is not a directory: ${root}`);
+
+const specsDir = join(root, "specs");
+if (!isDir(specsDir)) { process.stdout.write("[]\n"); process.exit(0); }
+
+const files = [];
+(function walk(dir) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) walk(full);
+    else if (e.isFile() &amp;&amp; e.name.endsWith(".md")) files.push(full);
+  }
+})(specsDir);
+
+files.sort();
+const out = files.map((f) =&gt; ({ slug: basename(f).replace(/\.md$/, ""), path: f }));
+process.stdout.write(`${JSON.stringify(out)}\n`);</code></pre>
+<ul class="checklist">
+<li><strong>Step 4: Run test to verify it passes</strong></li>
+</ul>
+<p>Run: <code>node --test test/find-open-specs.test.mjs</code> Expected: PASS.</p>
+<ul class="checklist">
+<li><strong>Step 5: Commit</strong></li>
+</ul>
+<pre><code>git add skills/triage/scripts/find-open-specs.mjs test/find-open-specs.test.mjs
+git commit -m "feat: port find-open-specs to node (drops jq/find dependency)"</code></pre>
+<h3>Task 3: Port <code>triage-recall.sh</code> → <code>triage-recall.mjs</code></h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Create: <code>~/Projects/GitHub/claude-triage/skills/triage/scripts/triage-recall.mjs</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/test/triage-recall.test.mjs</code></li>
+</ul>
+<ul class="checklist">
+<li><strong>Step 1: Write the failing test</strong></li>
+</ul>
+<pre><code>// test/triage-recall.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT = fileURLToPath(new URL("../skills/triage/scripts/triage-recall.mjs", import.meta.url));
+const run = (args) =&gt; execFileSync("node", [SCRIPT, ...args], { encoding: "utf8" });
+const runFail = (args) =&gt; {
+  try { execFileSync("node", [SCRIPT, ...args], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }); return null; }
+  catch (e) { return { status: e.status, stderr: e.stderr }; }
+};
+
+function seed() {
+  const dir = mkdtempSync(join(tmpdir(), "tri-"));
+  writeFileSync(join(dir, "add-auth.yaml"),
+    'task: "Add SSO login"\nstatus: in_progress\ncreated: 2026-06-01\nclassification: Logic Feature\n');
+  writeFileSync(join(dir, "fix-bug.draft.yaml"),
+    "task: Fix flaky test\nstatus: draft\ncreated: 2026-06-02\nclassification: Bug Fix\n");
+  writeFileSync(join(dir, "done-thing.yaml"),
+    "task: Old thing\nstatus: resolved\ncreated: 2026-05-01\nclassification: Refactor\n");
+  return dir;
+}
+
+test("--active --json lists draft + in_progress, sorted by filename", () =&gt; {
+  const dir = seed();
+  const out = JSON.parse(run(["--dir", dir, "--active", "--json"]));
+  assert.deepEqual(out.map((r) =&gt; r.slug), ["add-auth", "fix-bug"]);
+  assert.equal(out[0].status, "in_progress");
+  assert.equal(out[0].task, "Add SSO login");      // double-quotes stripped
+  assert.equal(out[1].slug, "fix-bug");             // .draft suffix stripped
+  assert.equal(out[1].status, "draft");
+});
+
+test("--find is case-insensitive substring on task", () =&gt; {
+  const dir = seed();
+  const out = JSON.parse(run(["--dir", dir, "--find", "SSO", "--json"]));
+  assert.deepEqual(out.map((r) =&gt; r.slug), ["add-auth"]);
+});
+
+test("--show emits full YAML body with leading # path", () =&gt; {
+  const dir = seed();
+  const out = run(["--dir", dir, "--show", "add-auth"]);
+  assert.match(out, new RegExp(`^# ${dir.replaceAll("\\\\", "\\\\\\\\")}.*add-auth\\.yaml\\n`));
+  assert.match(out, /task: "Add SSO login"/);
+});
+
+test("--show falls back to .draft.yaml", () =&gt; {
+  const dir = seed();
+  const out = run(["--dir", dir, "--show", "fix-bug"]);
+  assert.match(out, /status: draft/);
+});
+
+test("missing dir -&gt; empty json array, exit 0", () =&gt; {
+  const out = run(["--dir", "/no/such/dir/here", "--active", "--json"]);
+  assert.equal(out, "[]\n");
+});
+
+test("no matches -&gt; empty json array", () =&gt; {
+  const dir = seed();
+  const out = run(["--dir", dir, "--find", "zzz-nomatch", "--json"]);
+  assert.equal(out, "[]\n");
+});
+
+test("no mode -&gt; exit 2", () =&gt; {
+  const dir = seed();
+  const r = runFail(["--dir", dir]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /one of --active\|--find\|--show/);
+});
+
+test("relative --dir -&gt; exit 2", () =&gt; {
+  const r = runFail(["--dir", "rel", "--active"]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /must be absolute/);
+});</code></pre>
+<ul class="checklist">
+<li><strong>Step 2: Run test to verify it fails</strong></li>
+</ul>
+<p>Run: <code>node --test test/triage-recall.test.mjs</code> Expected: FAIL — module not found.</p>
+<ul class="checklist">
+<li>**Step 3: Write <code>triage-recall.mjs</code>**</li>
+</ul>
+<pre><code>#!/usr/bin/env node
+// Serves: triage SKILL.md — cross-session retrieval of triage records.
+// The single read path for &lt;dir&gt;/*.yaml (SKILL.md forbids inline globbing).
+// Inputs (argv):
+//   --dir &lt;abs&gt;       required — triage dir (from resolve-triage-path).
+//   --active          list records with status in {draft, in_progress}.
+//   --find &lt;query&gt;    case-insensitive substring match on the task field.
+//   --show &lt;slug&gt;     emit one record (slug = filename minus .yaml / .draft.yaml).
+//   --json            machine-readable JSON (default: human-readable).
+// Exactly one of --active|--find|--show. Exit 0 even when empty; exit 2 + stderr on bad argv.
+import { statSync, readdirSync, readFileSync, existsSync } from "node:fs";
+import { isAbsolute, join, basename } from "node:path";
+
+function die(msg) { process.stderr.write(`triage-recall: ${msg}\n`); process.exit(2); }
+function isDir(p) { try { return statSync(p).isDirectory(); } catch { return false; } }
+function isFile(p) { try { return statSync(p).isFile(); } catch { return false; } }
+
+const argv = process.argv.slice(2);
+let dir = "", mode = "", query = "", slug = "", json = false;
+for (let i = 0; i &lt; argv.length; i++) {
+  const a = argv[i];
+  if (a === "--dir") { if (i + 1 &gt;= argv.length) die("--dir requires value"); dir = argv[++i]; }
+  else if (a === "--active") { mode = "active"; }
+  else if (a === "--find") { mode = "find"; if (i + 1 &gt;= argv.length) die("--find requires query"); query = argv[++i]; }
+  else if (a === "--show") { mode = "show"; if (i + 1 &gt;= argv.length) die("--show requires slug"); slug = argv[++i]; }
+  else if (a === "--json") { json = true; }
+  else die(`unknown arg: ${a}`);
+}
+if (!dir) die("--dir is required");
+if (!mode) die("one of --active|--find|--show is required");
+if (!isAbsolute(dir)) die(`--dir must be absolute: ${dir}`);
+
+if (!isDir(dir)) { process.stdout.write(json ? "[]\n" : "(no triage records)\n"); process.exit(0); }
+
+// Extract a single top-level scalar `^field: value`; strip a leading and a trailing quote
+// independently (mirrors the original awk gsub behavior). Returns "" when absent.
+function yamlField(content, field) {
+  const esc = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&amp;");
+  const m = content.match(new RegExp(`^${esc}:[ \\t]*(.*)$`, "m"));
+  if (!m) return "";
+  return m[1].replace(/^["']/, "").replace(/["']$/, "");
+}
+
+function baseSlug(file) {
+  return basename(file).replace(/\.yaml$/, "").replace(/\.draft$/, "");
+}
+
+function listYaml() {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) =&gt; e.isFile() &amp;&amp; e.name.endsWith(".yaml"))
+    .map((e) =&gt; join(dir, e.name))
+    .sort();
+}
+
+function record(file) {
+  const c = readFileSync(file, "utf8");
+  return {
+    slug: baseSlug(file),
+    status: yamlField(c, "status"),
+    task: yamlField(c, "task"),
+    created: yamlField(c, "created"),
+    classification: yamlField(c, "classification"),
+    path: file,
+  };
+}
+
+let matches = [];
+if (mode === "active") {
+  matches = listYaml().filter((f) =&gt; {
+    const s = yamlField(readFileSync(f, "utf8"), "status");
+    return s === "draft" || s === "in_progress";
+  });
+} else if (mode === "find") {
+  const needle = query.toLowerCase();
+  matches = listYaml().filter((f) =&gt; yamlField(readFileSync(f, "utf8"), "task").toLowerCase().includes(needle));
+} else if (mode === "show") {
+  for (const cand of [join(dir, `${slug}.yaml`), join(dir, `${slug}.draft.yaml`)]) {
+    if (isFile(cand)) matches.push(cand);
+  }
+}
+
+if (matches.length === 0) {
+  process.stdout.write(json ? "[]\n" : "(no matching triage records)\n");
+  process.exit(0);
+}
+
+if (json) {
+  process.stdout.write(`${JSON.stringify(matches.map(record))}\n`);
+} else if (mode === "show") {
+  const f = matches[0];
+  process.stdout.write(`# ${f}\n${readFileSync(f, "utf8")}`);
+} else {
+  let out = "";
+  for (const f of matches) {
+    const r = record(f);
+    out += `${r.slug}  [${r.status}]  ${r.task}\n`;
+    if (r.created) out += `  created: ${r.created}\n`;
+    if (r.classification) out += `  classification: ${r.classification}\n`;
+    out += `  path: ${f}\n\n`;
+  }
+  process.stdout.write(out);
+}</code></pre>
+<ul class="checklist">
+<li><strong>Step 4: Run test to verify it passes</strong></li>
+</ul>
+<p>Run: <code>node --test test/triage-recall.test.mjs</code> Expected: PASS — all 8 subtests ok.</p>
+<ul class="checklist">
+<li><strong>Step 5: Optional cross-check against the legacy script (dev machine only)</strong></li>
+</ul>
+<p>On a POSIX machine where the original is available, confirm the JSON outputs match semantically:</p>
+<pre><code>LEGACY=~/.claude/skills/triage/scripts/triage-recall.sh
+NEW=~/Projects/GitHub/claude-triage/skills/triage/scripts/triage-recall.mjs
+# seed a temp dir as in the test, then:
+diff &lt;(sh "$LEGACY" --dir "$D" --active --json | node -e 'process.stdout.write(JSON.stringify(JSON.parse(require("fs").readFileSync(0))))') \
+     &lt;(node "$NEW" --dir "$D" --active --json | node -e 'process.stdout.write(JSON.stringify(JSON.parse(require("fs").readFileSync(0))))')</code></pre>
+<p>Expected: no diff. (Informational — the node:test suite is the gate.)</p>
+<ul class="checklist">
+<li><strong>Step 6: Commit</strong></li>
+</ul>
+<pre><code>git add skills/triage/scripts/triage-recall.mjs test/triage-recall.test.mjs
+git commit -m "feat: port triage-recall to node (drops awk/sed/tr/mktemp dependency)"</code></pre>
+<h3>Task 4: Modify <code>discover-skills.mjs</code> — drop <code>yq</code>, add MCP discovery</h3>
+<p>Two changes: (a) remove the <code>yq</code> spawn so the script is pure Node (the existing inline parser already covers <code>name</code>/<code>description</code>); (b) add an MCP-server source emitting <code>kind: "mcp-server"</code> records.</p>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Create then modify: <code>~/Projects/GitHub/claude-triage/skills/triage/scripts/discover-skills.mjs</code></li>
+<li>Create: <code>~/Projects/GitHub/claude-triage/test/discover-skills.test.mjs</code></li>
+</ul>
+<ul class="checklist">
+<li>**Step 1: Seed the script from the original, minus the <code>yq</code> spawn**</li>
+</ul>
+<p>Copy the original, then remove the <code>yq</code> dependency. Concretely:</p>
+<pre><code>cp ~/.claude/skills/triage/scripts/discover-skills.mjs \
+   ~/Projects/GitHub/claude-triage/skills/triage/scripts/discover-skills.mjs</code></pre>
+<p>Then edit the copy:</p>
+<ol>
+<li>Delete the line <code>import { spawnSync } from "node:child_process";</code>.</li>
+<li>Replace the entire <code>parseYaml(block, path)</code> function with a direct call to the inline parser:</li>
+</ol>
+<pre><code>// yq removed for cross-platform portability: triage only needs the top-level
+// `name` and `description` scalars, which parseYamlFallback handles for plain,
+// quoted, and block-scalar forms. No external YAML tool is required.
+function parseYaml(block /*, path */) {
+  return parseYamlFallback(block);
+}</code></pre>
+<ol>
+<li>In the header comment, change the <code>Dependencies:</code> line to: <code>// Dependencies: node &gt;= 18. No external tools.</code></li>
+</ol>
+<ul class="checklist">
+<li><strong>Step 2: Write the failing MCP test</strong></li>
+</ul>
+<pre><code>// test/discover-skills.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT = fileURLToPath(new URL("../skills/triage/scripts/discover-skills.mjs", import.meta.url));
+const run = (root, home) =&gt; JSON.parse(execFileSync("node", [SCRIPT, root, home], { encoding: "utf8" }));
+
+function mkSkill(dir, name, desc) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${desc}\n---\n# ${name}\n`);
+}
+
+test("still discovers skills with yq absent (inline parser)", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "ds-root-"));
+  const home = mkdtempSync(join(tmpdir(), "ds-home-"));
+  mkSkill(join(root, ".claude", "skills", "foo"), "foo", "does foo things");
+  const out = run(root, home);
+  const foo = out.find((r) =&gt; r.name === "foo");
+  assert.ok(foo, "foo skill discovered");
+  assert.equal(foo.kind, "skill");
+  assert.equal(foo.scope, "project-local");
+});
+
+test("discovers MCP servers from project .mcp.json (wrapped form)", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "ds-root-"));
+  const home = mkdtempSync(join(tmpdir(), "ds-home-"));
+  writeFileSync(join(root, ".mcp.json"),
+    JSON.stringify({ mcpServers: { serena: { command: "serena", description: "semantic code tools" } } }));
+  const out = run(root, home);
+  const m = out.find((r) =&gt; r.kind === "mcp-server" &amp;&amp; r.name === "serena");
+  assert.ok(m, "serena MCP discovered");
+  assert.equal(m.scope, "project-local");
+  assert.equal(m.description, "semantic code tools");
+});
+
+test("discovers MCP servers from ~/.claude.json per-project entry", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "ds-root-"));
+  const home = mkdtempSync(join(tmpdir(), "ds-home-"));
+  writeFileSync(join(home, ".claude.json"),
+    JSON.stringify({ mcpServers: {}, projects: { [root]: { mcpServers: { angular: { command: "ng-mcp" } } } } }));
+  const out = run(root, home);
+  const m = out.find((r) =&gt; r.kind === "mcp-server" &amp;&amp; r.name === "angular");
+  assert.ok(m, "angular MCP discovered from per-project entry");
+  assert.equal(m.scope, "user-global");
+  assert.equal(m.description, "");           // no description in config -&gt; empty string
+});
+
+test("discovers MCP servers from plugin .mcp.json (bare map form)", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "ds-root-"));
+  const home = mkdtempSync(join(tmpdir(), "ds-home-"));
+  const pdir = join(home, ".claude", "plugins", "cache", "acme", "code-review-graph", "1.0.0");
+  mkdirSync(pdir, { recursive: true });
+  writeFileSync(join(pdir, ".mcp.json"),
+    JSON.stringify({ "code-review-graph": { command: "crg", description: "graph-based code review" } }));
+  const out = run(root, home);
+  const m = out.find((r) =&gt; r.kind === "mcp-server" &amp;&amp; r.name === "code-review-graph");
+  assert.ok(m, "plugin MCP server discovered (bare map)");
+  assert.equal(m.scope, "plugin-installed");
+});
+
+test("zero MCP config -&gt; no mcp-server records, no error", () =&gt; {
+  const root = mkdtempSync(join(tmpdir(), "ds-root-"));
+  const home = mkdtempSync(join(tmpdir(), "ds-home-"));
+  const out = run(root, home);
+  assert.equal(out.filter((r) =&gt; r.kind === "mcp-server").length, 0);
+});</code></pre>
+<ul class="checklist">
+<li><strong>Step 3: Run test to verify it fails</strong></li>
+</ul>
+<p>Run: <code>node --test test/discover-skills.test.mjs</code> Expected: FAIL — the skill test passes, but the four MCP tests fail (no <code>mcp-server</code> records yet).</p>
+<ul class="checklist">
+<li>**Step 4: Add the MCP discovery code to <code>discover-skills.mjs</code>**</li>
+</ul>
+<p>Add these helpers above <code>main()</code>:</p>
+<pre><code>function readJsonSafe(file) {
+  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
+}
+
+// Accepts either the wrapped form ({ mcpServers: { name: cfg } }) used by
+// project .mcp.json and ~/.claude.json, or the bare map ({ name: cfg }) used
+// by plugin .mcp.json files. Returns the name-&gt;config object, or {}.
+function serverMapOf(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  if (parsed.mcpServers &amp;&amp; typeof parsed.mcpServers === "object" &amp;&amp; !Array.isArray(parsed.mcpServers)) {
+    return parsed.mcpServers;
+  }
+  return parsed;
+}
+
+function mcpRecordsFrom(parsed, scope, path) {
+  const out = [];
+  for (const [name, cfg] of Object.entries(serverMapOf(parsed))) {
+    if (!cfg || typeof cfg !== "object") continue;
+    const description = typeof cfg.description === "string" ? cfg.description : "";
+    out.push({ scope, kind: "mcp-server", name, description, path });
+  }
+  return out;
+}
+
+// Find plugin-shipped .mcp.json files within the plugins dir (bounded depth).
+function findPluginMcpFiles(root, maxDepth = 6) {
+  const found = [];
+  if (!existsSync(root)) return found;
+  (function recurse(dir, depth) {
+    if (depth &gt; maxDepth) return;
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = join(dir, e.name);
+      if (e.isFile() &amp;&amp; e.name === ".mcp.json") found.push(full);
+      else if (e.isDirectory()) recurse(full, depth + 1);
+    }
+  })(root, 0);
+  return found;
+}
+
+function discoverMcp(projectRoot, homeDir) {
+  const out = [];
+  // 1. Project-level .mcp.json (wrapped form).
+  const projMcp = join(projectRoot, ".mcp.json");
+  if (existsSync(projMcp)) out.push(...mcpRecordsFrom(readJsonSafe(projMcp), "project-local", projMcp));
+  // 2. User-level ~/.claude.json: global + this project's per-project entry.
+  const userCfg = join(homeDir, ".claude.json");
+  if (existsSync(userCfg)) {
+    const j = readJsonSafe(userCfg);
+    if (j) {
+      if (j.mcpServers) out.push(...mcpRecordsFrom({ mcpServers: j.mcpServers }, "user-global", userCfg));
+      const proj = j.projects &amp;&amp; j.projects[projectRoot];
+      if (proj &amp;&amp; proj.mcpServers) out.push(...mcpRecordsFrom({ mcpServers: proj.mcpServers }, "user-global", userCfg));
+    }
+  }
+  // 3. Plugin-shipped .mcp.json (bare map form).
+  for (const f of findPluginMcpFiles(join(homeDir, ".claude", "plugins"))) {
+    out.push(...mcpRecordsFrom(readJsonSafe(f), "plugin-installed", f));
+  }
+  // Dedupe by scope+name (a server can legitimately appear in more than one source).
+  const seen = new Set();
+  return out.filter((r) =&gt; {
+    const k = `${r.scope}::${r.name}`;
+    return seen.has(k) ? false : (seen.add(k), true);
+  });
+}</code></pre>
+<p>Then, at the end of <code>main()</code> just before the <code>process.stdout.write(...)</code> line, append the MCP records:</p>
+<pre><code>  out.push(...discoverMcp(projectRoot, homeDir));
+
+  process.stdout.write(JSON.stringify(out) + "\n");</code></pre>
+<ul class="checklist">
+<li><strong>Step 5: Run test to verify it passes</strong></li>
+</ul>
+<p>Run: <code>node --test test/discover-skills.test.mjs</code> Expected: PASS — all 5 subtests ok.</p>
+<ul class="checklist">
+<li><strong>Step 6: Run the full suite</strong></li>
+</ul>
+<p>Run: <code>cd ~/Projects/GitHub/claude-triage &amp;&amp; npm test</code> Expected: PASS — all four test files green.</p>
+<ul class="checklist">
+<li><strong>Step 7: Commit</strong></li>
+</ul>
+<pre><code>git add skills/triage/scripts/discover-skills.mjs test/discover-skills.test.mjs
+git commit -m "feat: discover MCP servers and drop yq dependency from discover-skills"</code></pre>
+<h3>Task 5: Port <code>SKILL.md</code> — plugin paths, <code>--path-only</code>, MCP second-pass row</h3>
+<p><strong>Files:</strong></p>
+<ul>
+<li>Create: <code>~/Projects/GitHub/claude-triage/skills/triage/SKILL.md</code> (start from the original copy)</li>
+</ul>
+<ul class="checklist">
+<li><strong>Step 1: Copy the original SKILL.md as the starting point</strong></li>
+</ul>
+<pre><code>cp ~/.claude/skills/triage/SKILL.md ~/Projects/GitHub/claude-triage/skills/triage/SKILL.md</code></pre>
+<ul class="checklist">
+<li>**Step 2: Rewrite every script-invocation path to <code>${CLAUDE_PLUGIN_ROOT}</code>**</li>
+</ul>
+<p>Replace each occurrence of <code>~/.claude/skills/triage/scripts/</code> with <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/</code>, and update the ported extensions <code>.sh</code> → <code>.mjs</code>. The affected invocations are:</p>
+<ul>
+<li>Phase 1a: <code>triage-recall.sh</code> → <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/triage-recall.mjs</code> (run with <code>node</code>)</li>
+<li>Phase 1a: <code>resolve-triage-path.sh</code> → <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/resolve-triage-path.mjs</code></li>
+<li>Phase 1b: <code>discover-skills.mjs</code> → <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/discover-skills.mjs</code></li>
+<li>Phase 1c: <code>find-open-specs.sh</code> → <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/find-open-specs.mjs</code></li>
+<li>Phase 6: <code>resolve-triage-path.sh</code> → <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/resolve-triage-path.mjs</code></li>
+</ul>
+<p>Invoke every script with an explicit <code>node</code> prefix (no reliance on the executable bit, which does not survive on Windows). Example for Phase 1b:</p>
+<pre><code>node "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/discover-skills.mjs" "$(pwd)" "$HOME"</code></pre>
+<ul class="checklist">
+<li>**Step 3: Replace the Phase 1a <code>python3</code> pluck with <code>--path-only</code>**</li>
+</ul>
+<p>The original Phase 1a resolves the dir like this:</p>
+<pre><code>--dir "$(~/.claude/skills/triage/scripts/resolve-triage-path.sh --root "$(pwd)" --home "$HOME" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["path"] or "")')"</code></pre>
+<p>Replace it with the <code>--path-only</code> flag (no <code>python3</code>):</p>
+<pre><code>--dir "$(node "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/resolve-triage-path.mjs" --root "$(pwd)" --home "$HOME" --path-only)"</code></pre>
+<p>And update the full Phase 1a recall invocation to use <code>node</code> + <code>.mjs</code>:</p>
+<pre><code>node "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/triage-recall.mjs" \
+  --dir "$(node "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/resolve-triage-path.mjs" --root "$(pwd)" --home "$HOME" --path-only)" \
+  --find "&lt;2-4 key words from the task description&gt;" \
+  --json</code></pre>
+<ul class="checklist">
+<li>**Step 4: Repoint the <code>offload-scripts.md</code> reference**</li>
+</ul>
+<p>In the Phase 1b "On non-zero exit" paragraph, change the citation <code>~/.claude/skills/_conventions/offload-scripts.md §Exit codes</code> to <code>${CLAUDE_PLUGIN_ROOT}/skills/triage/references/offload-scripts.md §Exit codes</code>.</p>
+<ul class="checklist">
+<li><strong>Step 5: Add the MCP row to the Phase 4 second pass</strong></li>
+</ul>
+<p>In the "Second pass — Tool-shaped supporting skills" table, add a row so MCP servers map to supporting-tool shapes. Replace the table with:</p>
+<pre><code>| Tool shape | Match on descriptions mentioning… |
+|---|---|
+| **Code understanding** | code structure search, AST traversal, symbol lookup, "instead of reading full files", structural code exploration, tree-sitter |
+| **Library docs** | library/framework/SDK documentation, API syntax lookup, version migration, library-specific debugging, "use when user asks about &lt;lib&gt;" |
+| **Memory recall** | persistent cross-session memory, prior-session lookup, "did we solve this before", cross-session search |
+| **MCP server** | any discovered `kind: "mcp-server"` record — match the server **name** (and `description` when present) to the shape it serves: docs servers (e.g. context7) → Library docs; memory servers (e.g. claude-mem) → Memory recall; code-graph/review servers (e.g. code-review-graph) → Code understanding / Review |</code></pre>
+<p>Then, immediately after the table, add this paragraph:</p>
+<pre><code>**MCP servers are discovered, not assumed.** `discover-skills.mjs` emits `kind: "mcp-server"` records from the project `.mcp.json`, the user's `~/.claude.json` (this project's entry), and any installed plugin's `.mcp.json`. A server shipped by a plugin — e.g. a `code-review-graph` plugin — is therefore surfaced automatically with no plugin-specific knowledge baked into this skill. **Limitation:** discovery is server-level. The candidate record carries the server's name and (when the config provides one) its description — not its individual tool schemas, which are only available at runtime. Surface the server in the **Supporting Skills** block by name; do not claim specific tools it may expose.</code></pre>
+<ul class="checklist">
+<li><strong>Step 6: Update the candidate-list shape note in Phase 1b</strong></li>
+</ul>
+<p>Where Phase 1b documents the script's output (<code>{ scope, kind, name, description, path }</code> with <code>kind ∈ skill | agent</code>), update <code>kind</code> to <code>skill | agent | mcp-server</code> so the skill body knows to expect MCP records.</p>
+<ul class="checklist">
+<li><strong>Step 7: Sanity-check the rendered skill body</strong></li>
+</ul>
+<p>Run: <code>grep -n "~/.claude/skills/triage" ~/Projects/GitHub/claude-triage/skills/triage/SKILL.md</code> Expected: <strong>no matches</strong> (every path now uses <code>${CLAUDE_PLUGIN_ROOT}</code> or the references dir).</p>
+<p>Run: <code>grep -n "python3\|\.sh\b" ~/Projects/GitHub/claude-triage/skills/triage/SKILL.md</code> Expected: no <code>python3</code>; no lingering <code>.sh</code> script invocations.</p>
+<ul class="checklist">
+<li><strong>Step 8: Commit</strong></li>
+</ul>
+<pre><code>git add skills/triage/SKILL.md
+git commit -m "feat: adapt triage SKILL.md for plugin packaging (CLAUDE_PLUGIN_ROOT, node scripts, MCP discovery)"</code></pre>
+<h3>Task 6: End-to-end local install verification</h3>
+<p><strong>Files:</strong> none created — this is a verification task.</p>
+<ul class="checklist">
+<li><strong>Step 1: Add the local marketplace</strong></li>
+</ul>
+<p>In a Claude Code session:</p>
+<pre><code>/plugin marketplace add ~/Projects/GitHub/claude-triage
+/plugin install triage@mpiccinnonode</code></pre>
+<p>Expected: install succeeds; <code>/triage</code> appears in the skill list.</p>
+<ul class="checklist">
+<li><strong>Step 2: Run triage in a repo that has an MCP server configured</strong></li>
+</ul>
+<p>Pick a project where <code>~/.claude.json</code>'s <code>projects[&lt;root&gt;].mcpServers</code> is non-empty (e.g. the <code>confcooperative-mobile-app</code> project with <code>angular</code>/<code>serena</code>/<code>sonarqube</code>), then:</p>
+<pre><code>/triage refactor the auth service to use signals</code></pre>
+<p>Expected: a recommendation prints with an <strong>Abstract Flow</strong>, per-phase invocations, and a <strong>Supporting Skills</strong> block that lists the discovered MCP server(s) by name.</p>
+<ul class="checklist">
+<li><strong>Step 3: Confirm discovery directly</strong></li>
+</ul>
+<p>Run: <code>node ~/Projects/GitHub/claude-triage/skills/triage/scripts/discover-skills.mjs "&lt;that-project-root&gt;" "$HOME" | node -e 'const a=JSON.parse(require("fs").readFileSync(0));console.log(a.filter(r=&gt;r.kind==="mcp-server").map(r=&gt;r.scope+":"+r.name))'</code> Expected: prints the project's MCP servers (e.g. <code>[ 'user-global:angular', 'user-global:serena', ... ]</code>) plus any plugin-shipped servers.</p>
+<ul class="checklist">
+<li><strong>Step 4: Confirm a clean (zero-config) project degrades gracefully</strong></li>
+</ul>
+<p>Run <code>/triage do something</code> in an empty temp dir with no <code>.claude/</code>, no <code>specs/</code>, no MCP config. Expected: an abstract flow with generic-prompt fallbacks; no script errors; Phase 6 silently skips persistence.</p>
+<ul class="checklist">
+<li><strong>Step 5: Record the verification outcome</strong></li>
+</ul>
+<p>No commit. If any step fails, return to the relevant task; do not proceed to release until all four pass.</p>
+<h3>Task 7: Release v1.0.0</h3>
+<p><strong>Files:</strong> none modified beyond tags.</p>
+<ul class="checklist">
+<li><strong>Step 1: Final full test run</strong></li>
+</ul>
+<p>Run: <code>cd ~/Projects/GitHub/claude-triage &amp;&amp; npm test</code> Expected: PASS — all suites green.</p>
+<ul class="checklist">
+<li><strong>Step 2: Create the GitHub repo and push</strong></li>
+</ul>
+<pre><code>cd ~/Projects/GitHub/claude-triage
+gh repo create mpiccinnonode/claude-triage --public --source=. --remote=origin --push</code></pre>
+<ul class="checklist">
+<li><strong>Step 3: Tag and release</strong></li>
+</ul>
+<pre><code>git tag v1.0.0
+git push origin v1.0.0
+gh release create v1.0.0 --title "triage v1.0.0" --notes "Initial release: cross-platform (node-only) /triage plugin with MCP-server discovery."</code></pre>
+<ul class="checklist">
+<li><strong>Step 4: Verify install from the published marketplace</strong></li>
+</ul>
+<pre><code>/plugin marketplace add mpiccinnonode/claude-triage
+/plugin install triage@mpiccinnonode</code></pre>
+<p>Expected: installs from GitHub; <code>/triage</code> works as in Task 6.</p>
+        </section>
+
+        <section id="self-review">
+          <h2><span class="num">3</span> Self-Review</h2>
+<p><strong>Spec coverage:</strong></p>
+<ul>
+<li>Single-skill plugin, config-doctor layout → Task 0. ✓</li>
+<li>Cross-platform, node-only (eliminate sh/jq/awk/sed/tr/find/yq/python3) → Tasks 1–4. ✓</li>
+<li><code>${CLAUDE_PLUGIN_ROOT}</code> path rewrites → Task 5 Steps 2–4. ✓</li>
+<li>Vendored <code>offload-scripts.md</code> + copied <code>triage-schema.md</code> → Task 0 Step 7; reference repoint Task 5 Step 4. ✓</li>
+<li>MCP discovery (3 sources, server-level limitation, second-pass row) → Task 4 + Task 5 Step 5. ✓</li>
+<li><code>code-review-graph</code> discovered automatically (plugin .mcp.json bare-map source) → Task 4 Step 4 test + Step 4 source 3. ✓</li>
+<li>Behavior preservation (classification/flow/persistence unchanged) → Task 5 only touches paths + the additive MCP row. ✓</li>
+<li>Testing: script parity, MCP fixtures, zero-config, e2e → Tasks 1–4 + Task 6. ✓</li>
+<li>Distribution / node baseline (engines ≥18) → Task 0 Step 3 + Task 7. ✓</li>
+</ul>
+<p><strong>Placeholder scan:</strong> No TBD/TODO; every code step contains full code; every run step states the expected result.</p>
+<p><strong>Type/contract consistency:</strong> <code>--path-only</code> defined in Task 1 is consumed in Task 5 Step 3. <code>kind: "mcp-server"</code> record shape defined in Task 4 (<code>{ scope, kind, name, description, path }</code>) matches the second-pass consumer and the Phase 1b shape note (Task 5 Step 6). <code>serverMapOf</code> handles both the wrapped and bare <code>.mcp.json</code> forms grounded in Task-0 investigation.</p>
+<p><strong>Open items carried from the spec:</strong> Node baseline pinned to ≥18 (<code>engines</code>). Marketplace shape = standalone (Task 0 Step 5). Both resolved; nothing left ambiguous. &lt;/content&gt;</p>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

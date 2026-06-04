@@ -1,0 +1,17 @@
+# markdownlint config for the triage plugin
+# A node-only Claude Code plugin — files use YAML frontmatter and HTML tags in skill descriptions.
+
+default: true
+
+# MD041: first line must be a top-level heading — disabled because plugin files
+# start with YAML front matter (---), not a heading.
+MD041: false
+
+# MD013: line length — disabled; skill descriptions contain long prose and JSON examples.
+MD013: false
+
+# MD033: inline HTML — disabled; skill bodies use HTML tags.
+MD033: false
+
+# MD024: duplicate headings — disabled; each file is standalone and may reuse heading names.
+MD024: false
